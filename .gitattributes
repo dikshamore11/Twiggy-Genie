@@ -1,0 +1,2 @@
+# Competition dataset: never let git rewrite line endings or bytes.
+data/** -text
