@@ -47,6 +47,28 @@ class Settings(BaseSettings):
 
     cors_origins: str = "http://localhost:5173"
 
+    # Public URL of this API (used as the MCP auth issuer URL in metadata).
+    public_base_url: str = "http://localhost:8000"
+    # Comma-separated Host headers accepted on /mcp; "*" or empty = any (bearer auth, no cookies).
+    mcp_allowed_hosts: str = "*"
+
+    # Genie agent
+    agent_max_steps: int = Field(8, ge=1, le=20)
+    gemini_input_usd_per_mtok: float = 0.30
+    gemini_output_usd_per_mtok: float = 2.50
+
+    @field_validator("database_url")
+    @classmethod
+    def _asyncpg_url(cls, v: str) -> str:
+        """Accept the postgres:// URLs that hosts hand out (Render, Neon, Supabase)."""
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                v = "postgresql+asyncpg://" + v[len(prefix):]
+        base, _, query = v.partition("?")
+        params = [p for p in query.split("&") if p and not p.startswith("channel_binding=")]
+        params = [p.replace("sslmode=", "ssl=", 1) if p.startswith("sslmode=") else p for p in params]
+        return base + ("?" + "&".join(params) if params else "")
+
     @field_validator("dataset_dir")
     @classmethod
     def _resolve_dataset_dir(cls, v: Path) -> Path:
