@@ -1,4 +1,4 @@
-"""FastAPI entrypoint. Routers, MCP mount and agent are added in later phases."""
+"""FastAPI entrypoint. Commerce, MCP mount and agent are added in later phases."""
 
 from __future__ import annotations
 
@@ -8,7 +8,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from app.api.routers import auth, eval as eval_router, meta, profile, tokens
 from app.config import get_settings
+from app.core.errors import install_error_handlers
 from app.db.session import dispose_engine, get_sessionmaker
 
 
@@ -28,6 +30,9 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    install_error_handlers(app)
+    for r in (auth.router, profile.router, tokens.router, eval_router.router, meta.router):
+        app.include_router(r)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict:

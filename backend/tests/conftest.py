@@ -37,6 +37,13 @@ def dataset_fingerprint(dataset_dir: Path) -> dict[str, str]:
     }
 
 
+def _skip_or_fail(reason: str) -> None:
+    """Skip DB tests when no DB is configured, unless REQUIRE_DB=1 (then fail loudly)."""
+    if os.environ.get("REQUIRE_DB") == "1":
+        pytest.fail(f"REQUIRE_DB=1 but {reason}", pytrace=False)
+    pytest.skip(reason)
+
+
 def _test_db_url() -> str | None:
     return os.environ.get("TEST_DATABASE_URL") or get_settings().test_database_url
 
@@ -52,7 +59,7 @@ def _alembic_upgrade(sync_conn) -> None:
 async def db_engine(dataset: Dataset, dataset_dir: Path) -> AsyncEngine:
     url = _test_db_url()
     if not url:
-        pytest.skip("TEST_DATABASE_URL not set")
+        _skip_or_fail("TEST_DATABASE_URL not set")
     from app.dataset.seeder import seed_catalog
     from app.db.session import make_engine
 
@@ -64,7 +71,7 @@ async def db_engine(dataset: Dataset, dataset_dir: Path) -> AsyncEngine:
         async with engine.begin() as conn:
             await conn.run_sync(_alembic_upgrade)
     except OSError as e:  # DB not running
-        pytest.skip(f"test database unreachable: {e}")
+        _skip_or_fail(f"test database unreachable: {e}")
 
     before = dataset_fingerprint(dataset_dir)
     async with async_sessionmaker(engine, expire_on_commit=False)() as s:
@@ -85,3 +92,33 @@ async def conn(db_engine: AsyncEngine):
             yield c
         finally:
             await tx.rollback()
+
+
+# ---------------------------------------------------------------- API client
+@pytest.fixture
+async def client(db_engine: AsyncEngine):
+    """HTTP client against the real app, wired to the test database."""
+    import httpx
+
+    from app.api.routers.eval import get_limiter
+    from app.db.session import get_db
+    from app.main import app
+
+    maker = async_sessionmaker(db_engine, expire_on_commit=False)
+
+    async def _get_db():
+        async with maker() as s:
+            yield s
+
+    app.dependency_overrides[get_db] = _get_db
+    get_limiter().reset()
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
+        yield c
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def db_session_maker(db_engine: AsyncEngine):
+    return async_sessionmaker(db_engine, expire_on_commit=False)

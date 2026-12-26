@@ -12,7 +12,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, CreatedAtMixin, allergen_array_check
+from app.db.base import Base, CreatedAtMixin
 from app.db.enums import DietType, TokenKind
 
 diet_type_enum = Enum(DietType, name="diet_type", values_callable=lambda e: [m.value for m in e])
@@ -40,7 +40,9 @@ class User(CreatedAtMixin, Base):
 
     __table_args__ = (
         CheckConstraint("email = lower(email)", name="email_lowercase"),
-        CheckConstraint(allergen_array_check("allergens"), name="allergens_known"),
+        # Users may list allergens beyond the dataset's 7 (stored normalised, see
+        # app.domain.normalize); only the list size is bounded here.
+        CheckConstraint("cardinality(allergens) <= 20", name="allergens_bounded"),
         CheckConstraint("default_budget IS NULL OR default_budget > 0", name="budget_positive"),
         Index("uq_users_email", "email", unique=True),
     )
