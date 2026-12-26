@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Genie</title>
+<style>
+:root{--bg:#f6f7f4;--card:#fff;--ink:#1d2a22;--mute:#5d6b62;--line:#d9dfd8;--brand:#17693f;--soft:#e4f0e8;--bad:#a32a1d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+h1{font-size:20px;margin:0;color:var(--brand)}h2{font-size:17px;margin:0 0 12px}
+#who{color:var(--mute);font-size:14px;margin-right:auto}
+main{max-width:1120px;margin:0 auto;padding:20px 16px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+#app{grid-template-columns:minmax(0,3fr) minmax(0,2fr);display:grid;gap:16px;align-items:start}
+.side{display:grid;gap:16px}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:10px}
+input,select{width:100%;font:inherit;color:var(--ink);padding:9px 10px;border:1px solid #aeb9b0;border-radius:7px;background:#fff;margin-top:3px}
+button{font:inherit;padding:9px 14px;border-radius:7px;border:1px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer}
+button.alt{background:#fff;color:var(--brand)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #7fbf9a;outline-offset:1px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.row{display:flex;gap:8px;align-items:center}.row>input{flex:1;margin:0;min-width:0}
+#log{height:52vh;min-height:300px;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:4px 2px 12px}
+.msg{max-width:88%;padding:9px 13px;border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.me{align-self:flex-end;background:var(--brand);color:#fff}.bot{align-self:flex-start;background:var(--soft)}
+.meta{font-size:12px;color:var(--mute);margin-top:4px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.chips button{padding:5px 10px;font-size:14px}
+.line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-size:15px}
+.line button{padding:3px 9px;font-size:14px}.mute{color:var(--mute);font-size:14px}.err{color:var(--bad);min-height:1.5em;margin:8px 0 0}
+code{overflow-wrap:anywhere;background:var(--soft);padding:2px 5px;border-radius:4px;font-size:13px}
+[hidden]{display:none!important}
+@media(max-width:800px){#app{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header><h1>Twiggy Genie</h1><span id="who">Food ordering that respects your diet and allergies</span>
+<button id="logout" class="alt" hidden>Sign out</button></header>
+<main>
+<section id="login">
+  <div class="two">
+    <form id="demo" class="card"><h2>Try it without an account</h2>
+      <label>Diet<select name="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
+      <label>Allergens, separated by commas<input name="allergens" value="peanuts"></label>
+      <label>City<select name="city" class="cities"></select></label>
+      <label>Budget in rupees<input name="budget" type="number" min="1" value="500"></label>
+      <button>Start ordering</button></form>
+    <form id="auth" class="card"><h2>Sign in or create an account</h2>
+      <label>Email<input name="email" type="email" required autocomplete="email"></label>
+      <label>Password, at least 8 characters with a letter and a number<input name="password" type="password" required minlength="8" autocomplete="current-password"></label>
+      <button name="go" value="login">Sign in</button>
+      <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+      <p class="mute">New here? Also fill these in.</p>
+      <label>Diet<select name="diet"><option value="veg">Vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option></select></label>
+      <label>Allergens, separated by commas<input name="allergens"></label>
+      <label>City<select name="city" class="cities"></select></label>
+      <label>Delivery address<input name="line1" maxlength="300"></label>
+      <button name="go" value="register" class="alt">Create account</button></form>
+  </div><p id="loginErr" class="err" role="alert"></p>
+</section>
+<section id="app" hidden>
+  <div class="card"><h2>Ask Genie</h2>
+    <div id="log" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form id="chat" class="row"><input name="m" maxlength="1000" aria-label="Message" placeholder="spicy paneer under 300" autocomplete="off" required><button>Send</button></form>
+  </div>
+  <div class="side">
+    <div class="card"><h2>Cart</h2><div id="cart"></div></div>
+    <div class="card"><h2>Orders</h2><div id="orders"></div></div>
+    <div class="card"><h2>Connect an MCP client</h2><p class="mute">Use this server address with a bearer token from POST /api/eval/token.</p><code id="mcp"></code></div>
+  </div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let token=null,sid=null;
+try{token=sessionStorage.getItem("tg")}catch{}
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+async function api(path,method="GET",body){
+  const h={};if(token)h.Authorization="Bearer "+token;if(body)h["Content-Type"]="application/json";
+  const r=await fetch(path,{method,headers:h,body:body?JSON.stringify(body):undefined});
+  const d=r.status===204?null:await r.json().catch(()=>null);
+  if(!r.ok){if(r.status===401&&!$("#app").hidden)signOut();throw new Error(d?.error?.message||"Request failed ("+r.status+")")}
+  return d}
+const split=s=>s.split(",").map(x=>x.trim()).filter(Boolean);
+function setToken(t){token=t;try{t?sessionStorage.setItem("tg",t):sessionStorage.removeItem("tg")}catch{}}
+function signOut(){setToken(null);sid=null;$("#log").replaceChildren();$("#app").hidden=true;$("#logout").hidden=true;$("#login").hidden=false;$("#who").textContent="Food ordering that respects your diet and allergies"}
+function say(text,cls,meta){const m=el("div",text,"msg "+cls);if(meta)m.append(el("div",meta,"meta"));$("#log").append(m);$("#log").scrollTop=1e9}
+function chips(list){$("#chips").replaceChildren(...list.map(t=>{const b=el("button",t,"alt");b.type="button";b.onclick=()=>send(t);return b}))}
+const START=["Show me dosa","Spicy food under 300","Show my cart","Checkout","Track my order"];
+async function refresh(){
+  const [c,o]=await Promise.all([api("/api/cart"),api("/api/orders?limit=5")]);
+  const box=$("#cart");box.replaceChildren();
+  if(!c.items.length)box.append(el("p","Your cart is empty.","mute"));
+  for(const i of c.items){const l=el("div",null,"line");l.append(el("span",i.quantity+" × "+i.name));const r=el("span","₹"+i.line_total+" ");
+    const b=el("button","Remove","alt");b.onclick=async()=>{try{await api("/api/cart/items/"+i.dish_id,"DELETE");await refresh()}catch(e){say(e.message,"bot")}};r.append(b);l.append(r);box.append(l)}
+  if(c.items.length){box.append(el("p","Total ₹"+c.total+(c.eta_minutes?", about "+c.eta_minutes+" min":"")));for(const w of c.warnings)box.append(el("p",w.message,"mute"));
+    const b=el("button","Checkout");b.onclick=()=>send("checkout");box.append(b)}
+  const ob=$("#orders");ob.replaceChildren();if(!o.length)ob.append(el("p","No orders yet.","mute"));
+  for(const x of o){const l=el("div",null,"line");l.append(el("span",(x.restaurant?.name||x.order_id)+", ₹"+x.total+": "+x.status.replaceAll("_"," ")));
+    if(x.cancellable){const b=el("button","Cancel","alt");b.onclick=async()=>{if(!confirm("Cancel this order?"))return;try{await api("/api/orders/"+x.order_id+"/cancel","POST");await refresh()}catch(e){say(e.message,"bot")}};l.append(b)}ob.append(l)}}
+async function send(text){
+  const btn=$("#chat button");if(btn.disabled)return;btn.disabled=true;say(text,"me");
+  try{const r=await api("/api/chat","POST",{message:text,session_id:sid});sid=r.session_id;
+    say(r.reply,"bot",r.engine==="gemini"?null:"Answered without the AI model");
+    chips(r.awaiting_confirmation?(r.reply.includes("confirm high value")?["confirm high value","Show my cart"]:["confirm","Show my cart"]):START);await refresh()}
+  catch(e){say(e.message,"bot")}finally{btn.disabled=false;$("#chat input").focus()}}
+async function enter(){
+  const p=await api("/api/profile");$("#who").textContent=p.diet+(p.allergens.length?", no "+p.allergens.join(", ").replaceAll("_"," "):"")+(p.city?", "+p.city:"");
+  $("#login").hidden=true;$("#app").hidden=false;$("#logout").hidden=false;$("#mcp").textContent=location.origin+"/mcp";
+  say("Hi, I'm Genie. Tell me what you'd like to eat. I only add dishes that fit your diet and allergens, and I never place an order until you confirm.","bot");chips(START);await refresh()}
+$("#logout").onclick=signOut;
+$("#chat").onsubmit=e=>{e.preventDefault();const i=e.target.m,t=i.value.trim();if(t){i.value="";send(t)}};
+$("#demo").onsubmit=async e=>{e.preventDefault();const f=e.target;$("#loginErr").textContent="";
+  try{const b={diet:f.diet.value,allergens:split(f.allergens.value),city:f.city.value};if(f.budget.value)b.budget=+f.budget.value;
+    setToken(null);setToken((await api("/api/eval/token","POST",b)).token);await enter()}catch(x){$("#loginErr").textContent=x.message}};
+$("#auth").onsubmit=async e=>{e.preventDefault();const f=e.target,reg=e.submitter?.value==="register";$("#loginErr").textContent="";
+  try{const b={email:f.email.value,password:f.password.value};
+    if(reg){if(!f.line1.value.trim())throw new Error("Enter a delivery address to create an account.");Object.assign(b,{diet:f.diet.value,allergens:split(f.allergens.value),city:f.city.value})}
+    setToken(null);setToken((await api("/api/auth/"+(reg?"register":"login"),"POST",b)).access_token);
+    if(reg)await api("/api/addresses","POST",{line1:f.line1.value.trim(),city:f.city.value,is_default:true});
+    f.password.value="";await enter()}catch(x){$("#loginErr").textContent=x.message}};
+(async()=>{try{const c=await api("/api/cities");document.querySelectorAll(".cities").forEach(s=>s.append(...c.map(x=>new Option(x.city,x.city))))}catch(e){$("#loginErr").textContent=e.message}
+  if(token)enter().catch(signOut)})();
+</script>
+</body>
+</html>

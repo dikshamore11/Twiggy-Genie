@@ -3,10 +3,53 @@
 AI food-ordering platform for India AI Open Round 2: commerce API, remote MCP server
 (`/mcp`, Streamable HTTP), Genie AI agent with code-level safety, and an evaluation harness.
 
-**Status: Phase P1** (P0 foundation + auth, profiles, addresses, API tokens, `POST /api/eval/token`).
-Later phases add commerce, MCP, the agent, the eval harness, the frontend and deployment.
+**What works:** REST commerce API, MCP server with the 8 required tools (plus 4 extras), Genie chat
+agent, web UI at `/`, Docker/Render deployment.
 
-## API (Phase P1)
+**Not included:** the separate evaluation harness (`eval/` is empty). The Gemini engine has not been tested
+against the live Gemini API; without `GEMINI_API_KEY`, or if a Gemini call fails, Genie falls back to a small
+rule-based command parser, and each chat reply reports which one answered in its `engine` field.
+
+## Connect to the MCP server
+
+```bash
+curl -X POST https://YOUR-HOST/api/eval/token -H "Content-Type: application/json" \
+  -d '{"diet":"veg","allergens":["peanuts"],"city":"Mumbai","budget":500}'
+```
+
+Use `https://YOUR-HOST/mcp` (Streamable HTTP) with `Authorization: Bearer <token>`. Check a running server with
+`python -m scripts.mcp_smoke https://YOUR-HOST` (from `backend/`).
+
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`,
+`track_order`, `cancel_order`; extras `update_cart_item`, `remove_from_cart`, `clear_cart`, `get_profile`.
+
+## Safety rules enforced in code
+
+- **Diet and allergens:** checked when a dish is added, at preview and again at placement. Allergens mentioned in
+  chat add to the profile for that chat session and never relax it.
+- **Order confirmation:** `place_order` needs a `confirmation_id` from `preview_order`. It belongs to one user,
+  works once, expires after 10 minutes and is refused if the cart changed. Totals above Rs 2000 also need
+  `high_value_ack=true`.
+- **Genie cannot place orders itself:** `place_order` is not offered to the model. The server places the order only
+  when the user's own message is a clear confirmation of the preview just shown.
+- **Prompt injection:** instruction-like text in restaurant descriptions is removed before a model sees it.
+
+## Deploy on Render
+
+New > Blueprint > select this repo. `render.yaml` creates the web service and a free PostgreSQL database; the
+container migrates and seeds on start. Set `GEMINI_API_KEY` when asked (optional).
+
+## Commerce and chat API
+
+| Method | Path |
+|---|---|
+| GET | `/api/restaurants`, `/api/restaurants/{id}/menu`, `/api/cart`, `/api/orders`, `/api/orders/{id}` |
+| POST | `/api/cart/items`, `/api/orders/preview`, `/api/orders`, `/api/orders/{id}/cancel`, `/api/chat` |
+| PATCH/DELETE | `/api/cart/items/{dish_id}`; DELETE `/api/cart` |
+
+All need a bearer token. Interactive docs are at `/docs`.
+
+## Account API
 
 | Method | Path | Auth |
 |---|---|---|
@@ -39,7 +82,7 @@ backend/                FastAPI app, SQLAlchemy models, Alembic migrations, seed
   scripts/seed.py       inspect + seed + verify
   scripts/dev_postgres.py  portable local PostgreSQL 17 (no Docker needed)
   tests/                unit/ (no DB) and db/ (needs TEST_DATABASE_URL)
-eval/                   evaluation harness (Phase P5)
+eval/                   placeholder; no evaluation harness yet
 ```
 
 ## Local setup (Windows / Git Bash; adjust paths for macOS/Linux)
